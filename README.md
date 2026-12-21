@@ -4,7 +4,7 @@ One app for every demo site built on the Structured Content base
 ([scdemos/demo-sc](https://github.com/scdemos/demo-sc)) and its clones. It reads the same
 documents the website renders. No build step, no dependencies.
 
-Hosted: https://scdemos.github.io/frescopa-sc-app/
+Hosted: https://kozmaadrian.github.io/frescopa-sc-app/
 
 ```sh
 npm start            # serves this folder on http://localhost:4400/
