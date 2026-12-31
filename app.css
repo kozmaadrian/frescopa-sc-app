@@ -80,7 +80,7 @@ h2 {
   gap: 8px;
 }
 
-.bar button, .back {
+.bar button, .bar select, .back {
   font: inherit;
   font-size: 12px;
   font-weight: 700;
