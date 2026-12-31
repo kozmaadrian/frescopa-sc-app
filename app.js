@@ -575,11 +575,13 @@ function loadLocaleStatus() {
 }
 
 let localesRun = 0;
+let openPage = ''; // the page the switcher was built for
 
 /** The language switcher for the open page: its copies in `locale-status.json`, else its own language. */
 async function showLocales(path) {
   localesRun += 1;
   const mine = localesRun;
+  openPage = path || '';
   const picker = document.querySelector('.lang');
   const key = path ? path.replace(/^\/[^/]+/, `/${ROOT}`) : '';
   const rows = (await loadLocaleStatus()).filter((r) => r?.page === key && isFolder(String(r.copy).split('/')[1])
@@ -596,7 +598,7 @@ async function showLocales(path) {
 document.querySelector('.lang').addEventListener('change', (e) => {
   const page = e.target.value;
   const folder = page.split('/')[1];
-  if (!isFolder(folder) || folder === LANG) return;
+  if (!isFolder(folder) || page === openPage) return;
   generation += 1;
   LANG = folder;
   cache = new Map();
