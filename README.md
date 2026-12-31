@@ -21,7 +21,8 @@ npm start            # serves this folder on http://localhost:4400/
 
 ### Languages
 
-A locale with no `/<locale>/data/site` profile uses `/en/data/site`.
+A locale with no `/<locale>/data/site` profile uses `/en/data/site`, and each tab shows that
+locale's own `/<locale>/data/app/<tab>` screen where it exists, else the English one.
 
 The language switcher in the header lists the open page's copies from `/locale-status.json` on the
 same origin (read with `?limit=1000`), a sheet with one row per previewed or published copy of a

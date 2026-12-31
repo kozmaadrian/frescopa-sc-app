@@ -713,7 +713,9 @@ async function pageMode(build) {
 /** Brand the shell from the site profile: name, colours, font, labels and tabs. */
 async function applyProfile(build) {
   // a locale without its own profile uses the root locale's
-  const profile = await getEntry(profilePath()) || (LANG !== ROOT ? await getEntry(`/${ROOT}/data/site`) : null);
+  let profile = await getEntry(profilePath());
+  const inherited = !profile && LANG !== ROOT;
+  if (inherited) profile = await getEntry(`/${ROOT}/data/site`);
   if (build !== builds) return false; // a newer tier switch or refresh is loading its own profile
   PROFILE = profile?.data || {};
   const app = PROFILE.app || {};
@@ -746,6 +748,14 @@ async function applyProfile(build) {
   });
   const tabs = (app.tabs || []).filter((t) => /^[a-z][a-z0-9-]*$/.test(t.id || '') && new RegExp(`^/${FOLDER}/data/app/[a-z0-9-]+$`).test(t.screen || ''));
   TABS = tabs.length ? tabs : [{ id: 'home', icon: 'home', screen: `/${LANG}/data/app/home` }];
+  if (inherited) {
+    // each tab shows this locale's own screen where it has one, else the root locale's
+    TABS = await Promise.all(TABS.map(async (t) => {
+      const own = t.screen.replace(/^\/[^/]+/, `/${LANG}`);
+      return (await getEntry(own)) ? { ...t, screen: own } : t;
+    }));
+    if (build !== builds) return false;
+  }
   const networkLabel = document.getElementById('network-label');
   if (networkLabel) networkLabel.textContent = LABELS.network;
   if (!profile) {
