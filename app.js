@@ -22,15 +22,17 @@ const ORGS = ['scdemos'];
 const siteParam = params.get('site') || '';
 const requested = /^([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(/^[a-z0-9-]+$/.test(siteParam) ? `${ORGS[0]}/${siteParam}` : siteParam);
 const [ORG, SITE] = (requested && ORGS.includes(requested[1]) ? requested[0] : DEFAULT_SITE).split('/');
-const LANG = /^[a-z]{2}$/.test(params.get('locale') || '') ? params.get('locale') : 'en';
-const PROFILE_PATH = `/${LANG}/data/site`;
+// a locale is a content folder (/en, /fr-ca); /en is the root locale that locale-status.json keys pages by
+const ROOT = 'en';
+const FOLDER = '[a-z][a-z0-9-]*';
+const isFolder = (v) => new RegExp(`^${FOLDER}$`).test(v || '');
+let LANG = isFolder(params.get('locale')) ? params.get('locale') : ROOT;
+const profilePath = () => `/${LANG}/data/site`;
 const ICONS = {
   home: '⌂', star: '✦', clock: '◷', pin: '⌖', circle: '◎', bed: '▭', plate: '◍', spa: '❋', bag: '◰', book: '❑',
 };
 // used when a site has no profile yet
-let TABS = [
-  { id: 'home', icon: 'home', screen: `/${LANG}/data/app/home` },
-];
+let TABS = [];
 let PROFILE = {};
 let builds = 0; // buildTabs runs: a newer one wins
 const DEFAULT_LABELS = {
@@ -129,7 +131,7 @@ async function tracked(url, kind, label) {
 let cache = new Map();
 
 // entries live at their page path (/en/offers/x); collections, screens and the profile under /en/data/
-const getEntryPathOk = (path) => /^\/[a-z]{2}\/[a-z0-9][a-z0-9-]*\/[a-z0-9/-]+$/.test(path || '');
+const getEntryPathOk = (path) => new RegExp(`^/${FOLDER}/[a-z0-9][a-z0-9-]*/[a-z0-9/-]+$`).test(path || '');
 
 /** Fetch one SC document: `{ path, schema, title, data }` or null. */
 function getEntry(path) {
@@ -531,6 +533,96 @@ async function renderEntry(path) {
 
 let generation = 0;
 
+/** A language's name in that language ("Français (Canada)"), or its tag. */
+function nativeName(tag) {
+  try {
+    const name = new Intl.DisplayNames([tag], { type: 'language' }).of(tag);
+    return name ? name.charAt(0).toLocaleUpperCase(tag) + name.slice(1) : tag;
+  } catch {
+    return tag;
+  }
+}
+
+/** Where a locale's copy of a page is in the app: a screen is a tab, anything else an entry. */
+function pageHash(page) {
+  const tab = /^\/[^/]+\/data\/app\/([a-z0-9-]+)$/.exec(page);
+  return tab ? `#/${tab[1]}` : `#/e${page}`;
+}
+
+/*
+ * /locale-status.json: one row per previewed or published copy of a page (`page` is its /en path,
+ * `copy` its path in that locale). It is a snapshot made by "Publish locales list", so it is read
+ * once per origin for the session; Reload content reads it again.
+ */
+let localeStatus = new Map();
+
+function loadLocaleStatus() {
+  const base = origin();
+  if (!localeStatus.has(base)) {
+    localeStatus.set(base, (async () => {
+      const rows = [];
+      for (let total = Infinity; rows.length < total;) {
+        // eslint-disable-next-line no-await-in-loop
+        const json = await tracked(`${base}/locale-status.json?offset=${rows.length}&limit=1000`, 'locales', '/locale-status.json');
+        if (!Array.isArray(json?.data) || !json.data.length) break;
+        rows.push(...json.data);
+        total = json.total ?? rows.length;
+      }
+      return rows;
+    })().catch(() => []));
+  }
+  return localeStatus.get(base);
+}
+
+/**
+ * An entry in another locale than the chosen one opens that locale's copy when locale-status.json
+ * lists one (published, on the Live tier); the address is swapped in place, so Back isn't trapped.
+ */
+async function preferredCopy(path) {
+  if (path.split('/')[1] === LANG) return path;
+  const key = path.replace(/^\/[^/]+/, `/${ROOT}`);
+  const row = (await loadLocaleStatus()).find((r) => r?.page === key && String(r.copy).split('/')[1] === LANG
+    && (tier !== 'live' || /^Published/.test(r.publish || '')));
+  if (!row || !getEntryPathOk(row.copy)) return path;
+  window.history.replaceState(null, '', `${window.location.search}#/e${row.copy}`);
+  return row.copy;
+}
+
+let localesRun = 0;
+let openPage = ''; // the page the switcher was built for
+
+/** The language switcher for the open page: its copies in `locale-status.json`, else its own language. */
+async function showLocales(path) {
+  localesRun += 1;
+  const mine = localesRun;
+  openPage = path || '';
+  const picker = document.querySelector('.lang');
+  const key = path ? path.replace(/^\/[^/]+/, `/${ROOT}`) : '';
+  const rows = (await loadLocaleStatus()).filter((r) => r?.page === key && isFolder(String(r.copy).split('/')[1])
+    && (tier !== 'live' || /^Published/.test(r.publish || '')));
+  if (mine !== localesRun) return;
+  const tag = PROFILE.locale || LANG;
+  const list = rows.map((r) => ({ page: r.copy, label: r.label || nativeName(r.language) }));
+  if (!list.some((l) => l.page === path)) list.unshift({ page: path || '', label: nativeName(tag) });
+  picker.replaceChildren(...list.map((l) => h('option', { value: l.page }, l.label)));
+  picker.value = path || list[0].page;
+  picker.hidden = list.length < 2;
+}
+
+document.querySelector('.lang').addEventListener('change', (e) => {
+  const page = e.target.value;
+  const folder = page.split('/')[1];
+  if (!isFolder(folder) || page === openPage) return;
+  generation += 1;
+  LANG = folder;
+  cache = new Map();
+  const url = new URL(window.location.href);
+  url.searchParams.set('locale', LANG);
+  url.hash = pageHash(page);
+  window.history.replaceState(null, '', url);
+  buildTabs().then(route);
+});
+
 async function route() {
   generation += 1;
   const mine = generation;
@@ -540,7 +632,10 @@ async function route() {
   const tab = isEntry ? null : (TABS.find((t) => `/${t.id}` === hash) || TABS[0]);
   document.querySelectorAll('.tabs a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === tab?.id));
   view.replaceChildren(h('p', { class: 'loading' }, LABELS.loading));
-  const nodes = isEntry ? await renderEntry(hash.slice(2)) : await renderScreen(tab);
+  const entryPath = isEntry ? await preferredCopy(hash.slice(2)) : '';
+  if (mine !== generation) return;
+  showLocales(isEntry ? entryPath : tab?.screen);
+  const nodes = isEntry ? await renderEntry(entryPath) : await renderScreen(tab);
   if (mine !== generation) return; // a newer navigation, refresh or tier switch won
   view.replaceChildren(...nodes.filter(Boolean));
   view.scrollTop = 0;
@@ -587,7 +682,7 @@ async function pageMode(build) {
     const [folder, slug] = parts.length === 1 ? [MORE, parts[0]] : parts;
     if (!slug || SKIP_FOLDERS.has(folder) || !/^[a-z0-9-]+$/.test(folder)) return;
     if (/noindex/i.test(String(row.robots || ''))) return;
-    if (!/^\/[a-z]{2}(\/[a-z0-9-]+)+$/.test(path)) return;
+    if (!new RegExp(`^/${FOLDER}(/[a-z0-9-]+)+$`).test(path)) return;
     const image = row.image && !/default-meta-image/.test(row.image) ? { src: row.image, alt: '' } : null;
     const entry = {
       path,
@@ -635,7 +730,10 @@ async function pageMode(build) {
 
 /** Brand the shell from the site profile: name, colours, font, labels and tabs. */
 async function applyProfile(build) {
-  const profile = await getEntry(PROFILE_PATH);
+  // a locale without its own profile uses the root locale's
+  let profile = await getEntry(profilePath());
+  const inherited = !profile && LANG !== ROOT;
+  if (inherited) profile = await getEntry(`/${ROOT}/data/site`);
   if (build !== builds) return false; // a newer tier switch or refresh is loading its own profile
   PROFILE = profile?.data || {};
   const app = PROFILE.app || {};
@@ -666,8 +764,16 @@ async function applyProfile(build) {
   (app.labels || []).forEach(({ key, text }) => {
     if (Object.hasOwn(DEFAULT_LABELS, key) && typeof text === 'string' && text) LABELS[key] = text;
   });
-  const tabs = (app.tabs || []).filter((t) => /^[a-z][a-z0-9-]*$/.test(t.id || '') && /^\/[a-z]{2}\/data\/app\/[a-z0-9-]+$/.test(t.screen || ''));
+  const tabs = (app.tabs || []).filter((t) => /^[a-z][a-z0-9-]*$/.test(t.id || '') && new RegExp(`^/${FOLDER}/data/app/[a-z0-9-]+$`).test(t.screen || ''));
   TABS = tabs.length ? tabs : [{ id: 'home', icon: 'home', screen: `/${LANG}/data/app/home` }];
+  if (inherited) {
+    // each tab shows this locale's own screen where it has one, else the root locale's
+    TABS = await Promise.all(TABS.map(async (t) => {
+      const own = t.screen.replace(/^\/[^/]+/, `/${LANG}`);
+      return (await getEntry(own)) ? { ...t, screen: own } : t;
+    }));
+    if (build !== builds) return false;
+  }
   const networkLabel = document.getElementById('network-label');
   if (networkLabel) networkLabel.textContent = LABELS.network;
   if (!profile) {
@@ -708,6 +814,7 @@ document.querySelector('.tier').addEventListener('click', () => {
 document.querySelector('.refresh').addEventListener('click', () => {
   generation += 1;
   cache = new Map();
+  localeStatus = new Map();
   requestList?.replaceChildren();
   buildTabs().then(route);
 });

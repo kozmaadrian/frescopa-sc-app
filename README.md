@@ -16,8 +16,26 @@ npm start            # serves this folder on http://localhost:4400/
 |---|---|---|
 | `site` | `scdemos/demo-sc` | `<org>/<site>` of any site cloned from the base. Only the `scdemos` org is accepted. |
 | `tier` | `preview` | `live` reads published content. The Preview/Live button switches too. |
-| `locale` | `en` | The language folder to read from. |
+| `locale` | `en` | The content folder to start in (`en`, `fr-ca`…). The language switcher changes it. |
 | `network` | `on` | `off` hides the network panel on wide screens. The *Network requests* checkbox top right does the same, and the browser remembers the choice. |
+
+### Languages
+
+A locale with no `/<locale>/data/site` profile uses `/en/data/site`, and each tab shows that
+locale's own `/<locale>/data/app/<tab>` screen where it exists, else the English one.
+
+The language switcher in the header lists the open page's copies from `/locale-status.json` on the
+same origin (read with `?limit=1000`), a sheet with one row per previewed or published copy of a
+page: `page` (its `/en` path, the key), `language`, `label`, `copy` (that locale's path),
+`preview` and `publish`. The app swaps the page's locale prefix for `/en` to find its rows and
+links each entry to its `copy`. On the Live tier only rows whose `publish` starts with `Published`
+are listed. With no rows, or no file (it is made by **Publish locales list** in the Locales panel
+and is a snapshot of that moment), the page has one locale and the switcher is hidden. It is read
+once per session; **Reload content** reads it again.
+
+An entry opened in another locale than `?locale=` (for example `#/e/en/locations/new-york` with
+`locale=fr-ca`) opens the chosen locale's copy when the sheet lists one (published, on the Live
+tier); the address is swapped in place. With no copy, the entry opens as linked.
 
 Example: `https://scdemos.github.io/frescopa-sc-app/?site=scdemos/my-customer&tier=live`
 
