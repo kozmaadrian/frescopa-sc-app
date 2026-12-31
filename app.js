@@ -712,7 +712,8 @@ async function pageMode(build) {
 
 /** Brand the shell from the site profile: name, colours, font, labels and tabs. */
 async function applyProfile(build) {
-  const profile = await getEntry(profilePath());
+  // a locale without its own profile uses the root locale's
+  const profile = await getEntry(profilePath()) || (LANG !== ROOT ? await getEntry(`/${ROOT}/data/site`) : null);
   if (build !== builds) return false; // a newer tier switch or refresh is loading its own profile
   PROFILE = profile?.data || {};
   const app = PROFILE.app || {};
