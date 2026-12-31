@@ -590,7 +590,7 @@ async function showLocales(path) {
   if (!list.some((l) => l.page === path)) list.unshift({ page: path || '', label: nativeName(tag) });
   picker.replaceChildren(...list.map((l) => h('option', { value: l.page }, l.label)));
   picker.value = path || list[0].page;
-  picker.disabled = list.length < 2;
+  picker.hidden = list.length < 2;
 }
 
 document.querySelector('.lang').addEventListener('change', (e) => {

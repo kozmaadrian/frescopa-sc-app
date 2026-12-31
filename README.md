@@ -30,7 +30,7 @@ page: `page` (its `/en` path, the key), `language`, `label`, `copy` (that locale
 `preview` and `publish`. The app swaps the page's locale prefix for `/en` to find its rows and
 links each entry to its `copy`. On the Live tier only rows whose `publish` starts with `Published`
 are listed. With no rows, or no file (it is made by **Publish locales list** in the Locales panel
-and is a snapshot of that moment), the switcher shows only the page's own language. It is read
+and is a snapshot of that moment), the page has one locale and the switcher is hidden. It is read
 once per session; **Reload content** reads it again.
 
 Example: `https://scdemos.github.io/frescopa-sc-app/?site=scdemos/my-customer&tier=live`
