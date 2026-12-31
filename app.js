@@ -574,6 +574,20 @@ function loadLocaleStatus() {
   return localeStatus.get(base);
 }
 
+/**
+ * An entry in another locale than the chosen one opens that locale's copy when locale-status.json
+ * lists one (published, on the Live tier); the address is swapped in place, so Back isn't trapped.
+ */
+async function preferredCopy(path) {
+  if (path.split('/')[1] === LANG) return path;
+  const key = path.replace(/^\/[^/]+/, `/${ROOT}`);
+  const row = (await loadLocaleStatus()).find((r) => r?.page === key && String(r.copy).split('/')[1] === LANG
+    && (tier !== 'live' || /^Published/.test(r.publish || '')));
+  if (!row || !getEntryPathOk(row.copy)) return path;
+  window.history.replaceState(null, '', `${window.location.search}#/e${row.copy}`);
+  return row.copy;
+}
+
 let localesRun = 0;
 let openPage = ''; // the page the switcher was built for
 
@@ -618,8 +632,10 @@ async function route() {
   const tab = isEntry ? null : (TABS.find((t) => `/${t.id}` === hash) || TABS[0]);
   document.querySelectorAll('.tabs a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === tab?.id));
   view.replaceChildren(h('p', { class: 'loading' }, LABELS.loading));
-  showLocales(isEntry ? hash.slice(2) : tab?.screen);
-  const nodes = isEntry ? await renderEntry(hash.slice(2)) : await renderScreen(tab);
+  const entryPath = isEntry ? await preferredCopy(hash.slice(2)) : '';
+  if (mine !== generation) return;
+  showLocales(isEntry ? entryPath : tab?.screen);
+  const nodes = isEntry ? await renderEntry(entryPath) : await renderScreen(tab);
   if (mine !== generation) return; // a newer navigation, refresh or tier switch won
   view.replaceChildren(...nodes.filter(Boolean));
   view.scrollTop = 0;

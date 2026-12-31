@@ -33,6 +33,10 @@ are listed. With no rows, or no file (it is made by **Publish locales list** in 
 and is a snapshot of that moment), the page has one locale and the switcher is hidden. It is read
 once per session; **Reload content** reads it again.
 
+An entry opened in another locale than `?locale=` (for example `#/e/en/locations/new-york` with
+`locale=fr-ca`) opens the chosen locale's copy when the sheet lists one (published, on the Live
+tier); the address is swapped in place. With no copy, the entry opens as linked.
+
 Example: `https://scdemos.github.io/frescopa-sc-app/?site=scdemos/my-customer&tier=live`
 
 A clone works as soon as its content is published. After a rebrand the app follows the new
